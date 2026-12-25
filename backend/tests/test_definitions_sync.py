@@ -5,6 +5,8 @@ import json
 import httpx
 import respx
 
+from coverarr.db import session_factory
+from coverarr.models import CollectionDefinition
 from coverarr.services.kometa_yaml import parse_collection_file
 from coverarr.services.lists import ListClient
 from tests.conftest import run_job
@@ -471,3 +473,36 @@ async def test_imdb_chart_and_list_collections(app, authed, fake_servers):
     assert any("IMDb didn't send the page" in e for e in synced["sync_result"]["errors"])
     for srv in fake_servers.values():
         assert sorted(_titles(srv, _coll(srv, "IMDb Picks"))) == ["Elf", "Home Alone"]
+
+
+async def test_kometa_order_stored_by_an_earlier_import(app, authed, fake_servers):
+    """Older imports kept Kometa's "release.asc", which the editor then sent back and the
+    server refused."""
+    client = authed
+    await add_servers(client)
+    await run_job(app, client, "import")
+    films = await _films(client)
+    async with session_factory()() as session:
+        definition = CollectionDefinition(
+            library_id=films,
+            name="Christmas",
+            source="kometa",
+            builders=[{"type": "tmdb_movie", "value": "10719"}],
+            options={"collection_order": "release.asc"},
+            unsupported=[],
+        )
+        session.add(definition)
+        await session.commit()
+        definition_id = definition.id
+    shown = (await client.get("/api/definitions")).json()[0]
+    assert shown["options"]["collection_order"] == "release"
+    resp = await client.put(
+        f"/api/definitions/{definition_id}",
+        json={
+            "builders": [*shown["builders"], {"type": "tmdb_movie", "value": "771"}],
+            "options": {"collection_order": "release.asc"},  # a page loaded before the update
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["options"]["collection_order"] == "release"
+    assert len(resp.json()["builders"]) == 2

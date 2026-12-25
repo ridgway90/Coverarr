@@ -26,6 +26,16 @@ OPTIONS = (
 )
 
 
+ORDERS = ("release", "alpha", "custom")
+
+
+def clean_order(value: Any) -> str | None:
+    """Kometa's ``collection_order`` as one of Coverarr's (``release.asc`` -> ``release``);
+    None for orders Coverarr doesn't have."""
+    base = str(value or "").strip().lower().split(".")[0]
+    return base if base in ORDERS else None
+
+
 @dataclass
 class ParsedCollection:
     name: str
@@ -276,6 +286,14 @@ def parse_collection_file(text: str, filename: str) -> list[ParsedCollection]:
                     coll.options[key] = format_schedule(parse_schedule(str(raw)))
                 except ScheduleError as exc:
                     coll.warnings.append(f"{exc}; it syncs all year instead")
+            elif key == "collection_order":
+                text = str(raw).strip().lower()
+                order = clean_order(text)
+                if order:
+                    coll.options[key] = order
+                if not order or text.endswith(".desc"):
+                    used = order or "release"
+                    coll.warnings.append(f"collection_order {raw} isn't supported; using {used}")
             elif key in OPTIONS:
                 coll.options[key] = (
                     [str(v) for v in raw]

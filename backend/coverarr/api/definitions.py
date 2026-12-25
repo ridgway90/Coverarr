@@ -5,18 +5,27 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from coverarr.db import get_session
 from coverarr.models import Collection, CollectionDefinition, Library, ServerCollection
 from coverarr.services.definitions import split_labels
+from coverarr.services.kometa_yaml import clean_order
 from coverarr.services.lists import ListError, default_sync_mode, normalize_builder
 from coverarr.services.matching import normalize_collection_name
 from coverarr.services.seasons import ScheduleError, format_schedule, parse_schedule
 
 router = APIRouter(prefix="/api", tags=["definitions"])
+
+
+def _shown_options(options: dict[str, Any] | None) -> dict[str, Any]:
+    """Imports made before orders were cleaned up stored Kometa's ``release.asc``."""
+    out = dict(options or {})
+    if "collection_order" in out:
+        out["collection_order"] = clean_order(out["collection_order"]) or "release"
+    return out
 
 
 def _definition_out(d: CollectionDefinition, colls: dict[tuple[int | None, str], Any]) -> dict:
@@ -28,7 +37,7 @@ def _definition_out(d: CollectionDefinition, colls: dict[tuple[int | None, str],
         "source": d.source,
         "source_file": d.source_file,
         "builders": d.builders,
-        "options": d.options,
+        "options": _shown_options(d.options),
         # What a sync does when the definition doesn't say (charts replace, lists add).
         "sync_mode": (d.options or {}).get("sync_mode") or default_sync_mode(d.builders or []),
         "unsupported": d.unsupported,
@@ -85,6 +94,11 @@ class Options(BaseModel):
     visible_library: bool | None = None
     visible_home: bool | None = None
     visible_shared: bool | None = None
+
+    @field_validator("collection_order", mode="before")
+    @classmethod
+    def _kometa_order(cls, value: Any) -> Any:
+        return clean_order(value) or value
 
 
 class DefinitionIn(BaseModel):
