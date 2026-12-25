@@ -32,7 +32,7 @@ from coverarr.models import (
 )
 from coverarr.services import trakt
 from coverarr.services.jobs import JobContext
-from coverarr.services.kometa_yaml import ParsedCollection
+from coverarr.services.kometa_yaml import ParsedCollection, clean_order
 from coverarr.services.lists import (
     ListClient,
     ListEntry,
@@ -279,7 +279,7 @@ async def sync_definition(
         return await _out_of_season(session, definition, options)
     resolved = await resolve_definition(session, definition, lists)
     mode = options.get("sync_mode") or default_sync_mode(definition.builders or [])
-    order = options.get("collection_order") or "release"
+    order = clean_order(options.get("collection_order")) or "release"
     wanted = resolved.ordered
     result: dict[str, Any] = {
         "total": len(resolved.entries),

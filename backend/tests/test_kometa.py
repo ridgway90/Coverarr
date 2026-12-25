@@ -194,6 +194,7 @@ async def test_kometa_yaml_import_and_check(app, authed, fake_servers):
     comfort, christmas = defs["Comfort J Films"], defs["Christmas Movies"]
     assert comfort["builders"] == [{"type": "tmdb_list", "value": "8694016"}]
     assert comfort["options"]["sort_title"] == "!010_Comfort_J"
+    assert comfort["options"]["collection_order"] == "release"  # written release.asc
     assert comfort["collection"]["name"] == "Comfort J Films"
     assert [b["type"] for b in christmas["builders"]] == ["trakt_list", "trakt_list"]
     # Templates are expanded; this one isn't defined in the file, so it's reported.
